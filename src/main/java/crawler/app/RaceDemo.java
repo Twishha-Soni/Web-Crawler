@@ -8,7 +8,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class RaceDemo {
     public static void main(String[] args) throws InterruptedException {
         final int THREADS = 16;
-        final int URLS = 1_00_000;
+        final int URLS = 1_000_000;
 
         URLStore store = new URLStore();
         AtomicInteger successes = new AtomicInteger();

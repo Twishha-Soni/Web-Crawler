@@ -2,35 +2,32 @@ package crawler.app;
 
 import crawler.fetcher.URLFetcher;
 import crawler.store.*;
+import crawler.task.CrawlerTask;
 
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Phaser;
 
 public class CrawlerMain {
     public static void main(String[] args) throws Exception {
-        String startUrl = "http://localhost:8000/index.html";
+        String startUrl = "http://localhost:8000/big/p0.html";
         int maxDepth = 3;
 
         URLStore store = new URLStore();
         URLFetcher fetcher = new URLFetcher();
+        ExecutorService executor = Executors.newFixedThreadPool(10);
+        Phaser phaser = new Phaser(1);
 
         long start = System.currentTimeMillis();
         store.addUrl(startUrl, 0);
 
-        int crawled = 0;
-        while(!store.isEmpty()) {
-            URLDepth current = store.getNext();
-            if(current.depth() > maxDepth) continue;
+        phaser.register();
+        executor.submit(new CrawlerTask(store, fetcher, 3, executor, phaser));
 
-            crawled++;
-            System.out.println(crawled + ". [depth " + current.depth() + "] " + current.url());
+        phaser.arriveAndAwaitAdvance();
+        executor.shutdownNow();
 
-            Set<String> links = fetcher.fetchLinks(current.url());
-            for (String link : links) {
-                store.addUrl(link, current.depth() + 1);
-            }
-        }
-
-        System.out.println("Pages crawled: " + crawled);
-        System.out.println("Time: " + (System.currentTimeMillis() - start) + " ms");
+        System.out.println("Elapsed: " + (System.currentTimeMillis() - start) + " ms");
     }
 }
