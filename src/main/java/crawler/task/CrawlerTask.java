@@ -4,6 +4,7 @@ import crawler.fetcher.URLFetcher;
 import crawler.store.URLDepth;
 import crawler.store.URLStore;
 
+import java.io.IOException;
 import java.net.URLDecoder;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
@@ -24,19 +25,42 @@ public class CrawlerTask implements Runnable {
         this.phaser = phaser;
     }
 
+    private Set<String> fetchWithRetry(String url) throws IOException {
+        try {
+            return fetcher.fetchLinks(url);
+        } catch (IOException first) {
+            try {
+                Thread.sleep(300);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return fetcher.fetchLinks(url);
+        }
+    }
+
     @Override
     public void run() {
         try {
             URLDepth current = store.getNext();
-            if(current == null || current.depth() > maxDepth) return;
+            if(current == null) return;
 
+            store.markCrawled();
             System.out.println(Thread.currentThread().getName() + " -> " + current.url());
 
-            Set<String> links = fetcher.fetchLinks(current.url());
-            for (String link : links) {
-                if(store.addUrl(link, current.depth() + 1)) {
-                    phaser.register();
-                    executor.submit(new CrawlerTask(store, fetcher, maxDepth, executor, phaser));
+            Set<String> links;
+            try {
+                links = fetchWithRetry(current.url());
+            } catch (IOException e) {
+                store.markFailed();
+                System.out.println("GAVE UP: " + current.url() + " -> " + e.getMessage());
+                return;
+            }
+            if(current.depth() < maxDepth) {
+                for (String link : links) {
+                    if (store.addUrl(link, current.depth() + 1)) {
+                        phaser.register();
+                        executor.submit(new CrawlerTask(store, fetcher, maxDepth, executor, phaser));
+                    }
                 }
             }
         } finally {
